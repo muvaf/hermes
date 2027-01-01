@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-#ifdef __EMSCRIPTEN__
+#ifdef __wasm__
 
 #include "hermes/Support/ErrorHandling.h"
 #include "hermes/Support/OSCompat.h"
@@ -14,7 +14,11 @@
 #include <cerrno>
 #include <vector>
 
+#ifdef __EMSCRIPTEN__
 #include <emscripten/stack.h>
+#else
+#include <pthread.h>
+#endif
 #include <signal.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
@@ -220,10 +224,20 @@ uint64_t global_thread_id() {
 namespace detail {
 
 std::pair<const void *, size_t> thread_stack_bounds_impl() {
+#ifdef __EMSCRIPTEN__
   uintptr_t high = emscripten_stack_get_base();
   uintptr_t low = emscripten_stack_get_end();
   size_t sz = high - low;
   return {(void *)high, sz};
+#else
+  pthread_attr_t attr;
+  void *low;
+  size_t sz;
+  if (pthread_getattr_np(pthread_self(), &attr) ||
+      pthread_attr_getstack(&attr, &low, &sz))
+    hermes_fatal("Unable to obtain native stack bounds");
+  return {(char *)low + sz, sz};
+#endif
 }
 
 ssize_t random_read(void *, size_t) {
@@ -243,6 +257,9 @@ void set_thread_name(const char *name) {
 std::chrono::microseconds thread_cpu_time() {
   using namespace std::chrono;
 
+#ifndef CLOCK_THREAD_CPUTIME_ID
+  return microseconds::max();
+#else
   struct timespec ts;
 
   if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0) {
@@ -253,6 +270,7 @@ std::chrono::microseconds thread_cpu_time() {
   total += ts.tv_nsec / 1000;
   total += ts.tv_sec * 1000000;
   return microseconds(total);
+#endif
 }
 
 // Platform-specific implementations of thread_page_fault_count
@@ -293,4 +311,4 @@ SigAltStackLeakSuppressor::~SigAltStackLeakSuppressor() {}
 } // namespace oscompat
 } // namespace hermes
 
-#endif // __EMSCRIPTEN__
+#endif // __wasm__

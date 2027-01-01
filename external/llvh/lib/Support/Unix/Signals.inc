@@ -229,6 +229,10 @@ static const int KillSigs[] = {
 #endif
 };
 
+#ifdef __wasi__
+// WASI does not deliver signals.
+static void RegisterHandlers() {}
+#else
 static std::atomic<unsigned> NumRegisteredSignals = ATOMIC_VAR_INIT(0);
 static struct {
   struct sigaction SA;
@@ -312,12 +316,14 @@ static void UnregisterHandlers() {
     --NumRegisteredSignals;
   }
 }
+#endif // __wasi__
 
 /// Process the FilesToRemove list.
 static void RemoveFilesToRemove() {
   FileToRemoveList::removeAllFiles(FilesToRemove);
 }
 
+#ifndef __wasi__
 // The signal handler that runs.
 static RETSIGTYPE SignalHandler(int Sig) {
   // Restore the signal behavior to default, so that the program actually
@@ -357,6 +363,7 @@ static RETSIGTYPE SignalHandler(int Sig) {
     raise(Sig);
 #endif
 }
+#endif // __wasi__
 
 void llvh::sys::RunInterruptHandlers() {
   if(auto *fn = FilesToRemoveInterruptFunc.load())

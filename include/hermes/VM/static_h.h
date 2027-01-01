@@ -443,15 +443,15 @@ SHERMES_EXPORT SHLegacyValue _sh_ljs_create_this(
 // this if we want to support native backend or JIT in sandbox in the future.
 #define _sh_setjmp(buf) ((void)(buf), 0)
 #define _sh_longjmp(buf, val) ((void)(buf), (void)(val), __builtin_trap())
-#elif !defined(_WINDOWS)
-// Use _setjmp and _longjmp outside Windows, to avoid saving and restoring the
-// signal mask, which is costly and may interfere with signal mask manipulation
-// by non-Hermes code.
+#elif !defined(_WINDOWS) && !defined(__wasi__)
+// Use _setjmp and _longjmp outside Windows and WASI, to avoid saving and
+// restoring the signal mask, which is costly and may interfere with signal mask
+// manipulation by non-Hermes code.
 #define _sh_setjmp _setjmp
 #define _sh_longjmp _longjmp
 #else
-// Windows does not provide _setjmp and _longjmp, so use setjmp and longjmp
-// instead.
+// Windows and WASI do not provide _setjmp and _longjmp, so use setjmp and
+// longjmp instead.
 #define _sh_setjmp setjmp
 #define _sh_longjmp longjmp
 #endif
